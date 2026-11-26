@@ -1,0 +1,24 @@
+# Кэш Python и результаты локальных проверок
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Виртуальные окружения и локальные настройки
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+
+# Настройки редакторов и системные файлы
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Локальный архив проекта для передачи
+/pokemon-arena.zip

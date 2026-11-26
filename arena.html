@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Арена покемонов</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+  body { background: #151b23; color: #eef3fa; margin: 0; }
+  main { max-width: 56rem; margin: auto; padding: 2rem 1rem; }
+  h1 { margin: 0 0 1rem; }
+  h2 { margin: 0 0 .8rem; font-size: 1.2rem; }
+  #teams { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+  article { background: #202a36; border-top: 4px solid #fb929c; padding: 1rem; border-radius: .5rem; }
+  article + article { border-color: #88bafa; }
+  .fighter { display: grid; gap: .25rem; padding: .65rem 0; }
+  .fighter + .fighter { border-top: 1px solid #465361; }
+  .fighter span, #log { color: #c5d0de; }
+  .out { opacity: .65; }
+  progress { width: 100%; accent-color: #70d9a7; }
+  button, select { font: inherit; padding: .55rem .7rem; border-radius: .35rem; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  .primary { background: #a9edcc; border: 1px solid #a9edcc; color: #122820; font-weight: 700; }
+  form { display: flex; flex-wrap: wrap; align-items: end; gap: .7rem; margin: 1rem 0; }
+  form[hidden] { display: none; }
+  label { display: grid; gap: .3rem; }
+  #error { color: #ffafb6; }
+  #log { max-height: 15rem; overflow: auto; padding-left: 1.8rem; }
+  #log li { margin-bottom: .45rem; }
+  @media (max-width: 32rem) { #teams { grid-template-columns: 1fr; } }
+</style>
+<main>
+  <h1>Арена покемонов 3 × 3</h1>
+  <button id="start" type="button" class="primary">Начать бой</button>
+  <p id="status" role="status">Загрузка арены…</p>
+  <p id="error" role="alert" hidden></p>
+  <div id="teams"></div>
+  <form id="attack" hidden>
+    <label>Атакующий <select id="attacker"></select></label>
+    <label>Цель <select id="target"></select></label>
+    <button type="submit" class="primary">Атаковать</button>
+  </form>
+  <section id="history" hidden>
+    <h2>Журнал боя</h2>
+    <ol id="log"></ol>
+  </section>
+</main>
+<script>
+  const start = document.querySelector("#start");
+  const attack = document.querySelector("#attack");
+  const attackButton = attack.querySelector("button");
+  const attacker = document.querySelector("#attacker");
+  const target = document.querySelector("#target");
+  const status = document.querySelector("#status");
+  const errorBox = document.querySelector("#error");
+  const teams = document.querySelector("#teams");
+  const historyPanel = document.querySelector("#history");
+  const log = document.querySelector("#log");
+  let revision;
+
+  function node(tag, text) {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    return element;
+  }
+
+  function showTeam(team) {
+    const card = node("article", "");
+    card.append(node("h2", team.name));
+    for (const fighter of team.members) {
+      const row = node("div", "");
+      row.className = fighter.hp ? "fighter" : "fighter out";
+      const health = node("progress", "");
+      health.max = fighter.max_hp;
+      health.value = fighter.hp;
+      health.setAttribute("aria-label", "Здоровье " + fighter.name);
+      row.append(
+        node("strong", fighter.name),
+        node("span", fighter.element + " · " + fighter.hp + "/" + fighter.max_hp + " HP"),
+        health
+      );
+      card.append(row);
+    }
+    return card;
+  }
+
+  function showOptions(select, team) {
+    select.replaceChildren();
+    team.members.forEach((fighter, index) => {
+      if (fighter.hp > 0) select.add(new Option(fighter.name, index));
+    });
+  }
+
+  function render(state) {
+    revision = state.revision;
+    const battle = state.battle;
+    attack.hidden = !battle || Boolean(battle.winner);
+    historyPanel.hidden = !battle || battle.log.length === 0;
+    if (!battle) {
+      status.textContent = "Запустите обе команды и нажмите «Начать бой».";
+      return;
+    }
+
+    start.textContent = "Новый бой";
+    teams.replaceChildren(...battle.teams.map(showTeam));
+    log.replaceChildren(...battle.log.map(event => node("li", event)));
+    log.scrollTop = log.scrollHeight;
+    if (battle.winner) {
+      status.textContent = "Победили «" + battle.winner + "»!";
+      return;
+    }
+
+    const activeTeam = battle.teams[battle.active_team];
+    status.textContent = "Ход " + (battle.log.length + 1) + " · " + activeTeam.name;
+    showOptions(attacker, activeTeam);
+    showOptions(target, battle.teams[1 - battle.active_team]);
+  }
+
+  async function request(path, options) {
+    start.disabled = attackButton.disabled = true;
+    errorBox.hidden = true;
+    try {
+      const response = await fetch(path, options);
+      const state = await response.json();
+      if (state.revision !== revision) render(state);
+      if (!response.ok) throw new Error(state.error);
+    } catch (error) {
+      errorBox.textContent = error.message;
+      errorBox.hidden = false;
+    } finally {
+      start.disabled = attackButton.disabled = false;
+    }
+  }
+
+  start.addEventListener("click", () => request("/api/start", { method: "POST" }));
+  attack.addEventListener("submit", event => {
+    event.preventDefault();
+    request("/api/attack", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        revision,
+        attacker: Number(attacker.value),
+        target: Number(target.value)
+      })
+    });
+  });
+  request("/api/battle");
+</script>
+</html>
